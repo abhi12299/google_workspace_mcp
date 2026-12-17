@@ -118,7 +118,7 @@ Send an email. Supports new messages, replies, forwards, HTML, attachments, CC/B
 | in_reply_to | string | no | | RFC Message-ID of a specific reply target; omit to reply to the latest eligible message |
 | references | string | no | | Optional Message-ID ancestry chain; normally derived from thread_id |
 | reply_all | boolean | no | false | Derive recipients from the thread: To = sender being replied to, Cc = other participants (minus you and from_email). Requires thread_id; explicit to/cc win |
-| quote_original | boolean | no | false | Quote the message being replied to, as Gmail web does (requires thread_id); if the quote cannot be built the result says why |
+| quote_original | boolean | no | true | Quote the message being replied to, as Gmail web does (requires thread_id); pass false to leave it out; if the quote cannot be built the result says why |
 | include_signature | boolean | no | true | Append Gmail signature if available |
 | attachments | array | no | | See attachment format below |
 | priority | string | no | normal | `high` or `low` adds Importance / X-Priority / Priority headers that Outlook, Apple Mail and Thunderbird display; Gmail does not show them |
@@ -157,10 +157,10 @@ Create, update, delete, or list drafts. Creating has the same capabilities as se
 | attachments | array | no | | Same format as send |
 | include_signature | boolean | no | true | Append Gmail signature if available |
 | reply_all | boolean | no | false | Derive recipients from the thread: To = sender being replied to, Cc = other participants (minus you and from_email). Requires thread_id; explicit to/cc win |
-| quote_original | boolean | no | false | Quote the message being replied to, as Gmail web does (requires thread_id); if the quote cannot be built the result says why |
+| quote_original | boolean | no | true | Quote the message being replied to, as Gmail web does (requires thread_id); pass false to leave it out; if the quote cannot be built the result says why |
 | priority | string | no | | `high` or `low` adds Importance / X-Priority / Priority headers that Outlook, Apple Mail and Thunderbird display; Gmail does not show them. Omitted means `normal`, or the draft's own priority on update |
 
-On `action="update"`, omitted or blank to/cc/bcc/subject/From/attachments/priority are kept; passing `attachments` replaces the stored ones. An update that changes only to/cc/bcc/subject patches the stored message in place; any other update needs `body` and rebuilds the message around it, so pass `quote_original` again to keep a quoted reply. `forward_message_id` and `reply_all` apply to create only. `action="delete"` is permanent (no Trash).
+On `action="update"`, omitted or blank to/cc/bcc/subject/From/attachments/priority are kept; passing `attachments` replaces the stored ones. An update that changes only to/cc/bcc/subject patches the stored message in place; any other update needs `body` and rebuilds the message around it, and a reply draft is quoted again unless `quote_original` is false. `forward_message_id` and `reply_all` apply to create only. `action="delete"` is permanent (no Trash).
 
 Operational Gmail settings errors such as rate limits abort draft creation instead of silently falling back to a potentially unintended sender.
 

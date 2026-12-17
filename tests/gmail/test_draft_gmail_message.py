@@ -1019,6 +1019,8 @@ async def test_draft_gmail_message_autofills_reply_headers_from_thread():
         body="Thanks for the update.",
         thread_id="thread123",
         include_signature=False,
+        # Without a quote the thread is read for headers only (the fields below).
+        quote_original=False,
     )
 
     # Verify threads().get() was called with correct parameters
@@ -2625,10 +2627,10 @@ async def test_reply_quotes_original_when_requested(tool: _ReplyTool) -> None:
 
 @pytest.mark.asyncio
 @_REPLY_TOOLS
-@pytest.mark.parametrize(
-    "quote_kwargs", [{}, {"quote_original": False}], ids=["default", "explicit"]
-)
-async def test_reply_does_not_quote_unless_requested(
+# This fork quotes by default (see test_reply_quotes_by_default.py); an
+# explicit false still leaves the original out.
+@pytest.mark.parametrize("quote_kwargs", [{"quote_original": False}], ids=["explicit"])
+async def test_reply_does_not_quote_when_opted_out(
     tool: _ReplyTool, quote_kwargs: dict[str, Any]
 ) -> None:
     service = _reply_quote_service(_QUOTABLE_THREAD)

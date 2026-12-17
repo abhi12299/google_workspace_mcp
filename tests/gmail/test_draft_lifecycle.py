@@ -261,6 +261,7 @@ class TestUpdate:
             thread_id="t-3",
             in_reply_to="<orig@example.com>",
             references="<orig@example.com>",
+            quote_original=False,
         )
 
         body = service.users().drafts().update.call_args.kwargs["body"]
@@ -288,6 +289,7 @@ class TestUpdate:
             subject="Re: Hi",
             body="Just the new wording.",
             to="rcpt@example.com",
+            quote_original=False,
         )
 
         body = service.users().drafts().update.call_args.kwargs["body"]
@@ -352,6 +354,7 @@ class TestUpdate:
             thread_id="t-9",
             in_reply_to="<other@example.com>",
             references="<other@example.com>",
+            quote_original=False,
         )
 
         body = service.users().drafts().update.call_args.kwargs["body"]
@@ -2041,6 +2044,7 @@ class TestRebuildRequiresABody:
             thread_id="t-NEW",
             in_reply_to="<p@example.com>",
             references="<p@example.com>",
+            quote_original=False,
         )
         assert "addressing only" not in result
         body = service.users().drafts().update.call_args.kwargs["body"]
@@ -2176,7 +2180,13 @@ class TestPolishPins:
         }
         service.users().drafts().update.reset_mock()
 
-        await _call(service, action="update", draft_id="r-1", body="New wording.")
+        await _call(
+            service,
+            action="update",
+            draft_id="r-1",
+            body="New wording.",
+            quote_original=False,
+        )
 
         raw = _decoded_raw(service.users().drafts().update.call_args.kwargs["body"])
         assert "References: <a@example.com> <b@example.com>" in raw

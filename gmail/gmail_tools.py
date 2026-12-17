@@ -2741,11 +2741,11 @@ async def send_gmail_message(
         TextDirection, Field(description=DIRECTION_DESCRIPTION)
     ] = "auto",
     quote_original: Annotated[
-        bool,
+        Optional[bool],
         Field(
-            description="Whether to include the message being replied to as a quoted original, as Gmail web does. Only has an effect when thread_id is provided. Defaults to false; pass true on replies whose recipients should see the earlier message.",
+            description="Whether to include the message being replied to as a quoted original, as Gmail web does. Only has an effect when thread_id is provided. Defaults to true; pass false to leave the earlier message out.",
         ),
-    ] = False,
+    ] = None,
     reply_all: Annotated[
         bool,
         Field(
@@ -2821,7 +2821,7 @@ async def send_gmail_message(
             the send.
         quote_original (bool): Whether to append the message being replied to as a quoted
             original, as Gmail web does. Only has an effect when thread_id is provided.
-            Defaults to False. When the quote cannot be built, the reply still sends and the
+            Defaults to True. When the quote cannot be built, the reply still sends and the
             result says why it was left out.
         reply_all (bool): Whether to derive reply-all recipients from the thread: To = the
             sender being replied to, Cc = the other participants, excluding the authenticated
@@ -2961,6 +2961,10 @@ async def send_gmail_message(
             )
         sent = await _send_existing_draft(service, draft_id)
         return f"Draft {draft_id} sent! Message ID: {sent.get('id')}"
+
+    # Unset means quote: a reply keeps the thread below it, as Gmail web's does.
+    if quote_original is None:
+        quote_original = True
 
     _reject_entity_escaped_html_body(body, body_format)
 
@@ -3527,11 +3531,11 @@ async def draft_gmail_message(
         TextDirection, Field(description=DIRECTION_DESCRIPTION)
     ] = "auto",
     quote_original: Annotated[
-        bool,
+        Optional[bool],
         Field(
-            description="Whether to include the original message as a quoted reply, as Gmail web does. Only has an effect when thread_id is provided. Defaults to false; pass true on replies whose recipients should see the earlier message.",
+            description="Whether to include the original message as a quoted reply, as Gmail web does. Only has an effect when thread_id is provided. Defaults to true, also when action='update' rebuilds a reply around a new body; pass false to leave the earlier message out.",
         ),
-    ] = False,
+    ] = None,
     reply_all: Annotated[
         bool,
         Field(
@@ -3640,7 +3644,7 @@ async def draft_gmail_message(
             Non-benign failures such as quota/rate-limit or API errors raise ToolError and abort
             the draft.
         quote_original (bool): Whether to include the original message as a quoted reply, as
-            Gmail web does. Only has an effect when thread_id is provided. Defaults to False.
+            Gmail web does. Only has an effect when thread_id is provided. Defaults to True.
             When enabled, fetches the original message and appends it below the signature.
             When the quote cannot be built, the draft is still created and the result says
             why it was left out.
@@ -3862,7 +3866,7 @@ async def draft_gmail_message(
         rebuild_reasons = _update_rebuild_reasons(
             attachments=attachments,
             body_format=body_format,
-            quote_original=quote_original,
+            quote_original=bool(quote_original),
             priority=priority,
             from_name=from_name,
             from_email=from_email,
@@ -3885,6 +3889,11 @@ async def draft_gmail_message(
             f"Draft updated (addressing only)! Draft ID: {draft_id}"
             + _STALE_GMAIL_TAB_WARNING
         )
+
+    # Unset means quote, here only after an addressing-only update has been
+    # ruled out: a reply, or a reply rebuilt around a new body, keeps the thread.
+    if quote_original is None:
+        quote_original = True
 
     if forward_message_id:
         # Resolve and validate the identity, and take its Gmail-web From
