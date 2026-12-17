@@ -2942,7 +2942,8 @@ async def send_gmail_message(
                 "attachments": attachments,
                 "forward_message_id": forward_message_id,
                 "reply_all": reply_all,
-                "quote_original": quote_original,
+                # Unset is None; an explicit false is a choice too.
+                "quote_original": quote_original is not None,
                 "priority": priority != "normal",
             }.items()
             if value
@@ -3866,7 +3867,7 @@ async def draft_gmail_message(
         rebuild_reasons = _update_rebuild_reasons(
             attachments=attachments,
             body_format=body_format,
-            quote_original=bool(quote_original),
+            quote_original=quote_original,
             priority=priority,
             from_name=from_name,
             from_email=from_email,

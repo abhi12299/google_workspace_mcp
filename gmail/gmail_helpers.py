@@ -1521,6 +1521,27 @@ def _resolve_reply_quote(
     return None, f" Note: the original message was not quoted because {reason}."
 
 
+_BODY_OPEN_RE = re.compile(r"<body\b[^>]*>", re.IGNORECASE)
+_CID_IMG_RE = re.compile(r"<img\b[^>]*\bsrc\s*=\s*[\"']?\s*cid:[^>]*>", re.IGNORECASE)
+
+
+def _quotable_html(message_html: str) -> str:
+    """The part of a message's HTML that belongs inside a reply quote.
+
+    A whole document (Outlook sends one) is cut to its <body> content, so its
+    <head> styles cannot restyle the reply. Inline ``cid:`` images are dropped:
+    their MIME parts are not carried into the reply, so they would show broken.
+    Returns "" when nothing but whitespace is left.
+    """
+    opening = _BODY_OPEN_RE.search(message_html)
+    if opening:
+        closing = message_html.lower().rfind("</body")
+        end = closing if closing > opening.end() else len(message_html)
+        message_html = message_html[opening.end() : end]
+    message_html = _CID_IMG_RE.sub("", message_html)
+    return message_html if message_html.strip() else ""
+
+
 def _build_web_reply_bodies(
     new_plain: str, new_html: str, target: Mapping[str, Any]
 ) -> tuple[str, str]:
@@ -1535,7 +1556,7 @@ def _build_web_reply_bodies(
         return new_plain, new_html
     parent_name, parent_email, parent_dt = attribution
     parent_text, parent_html = _fill_missing_body(
-        target.get("text_body") or "", target.get("html_body") or ""
+        target.get("text_body") or "", _quotable_html(target.get("html_body") or "")
     )
 
     attr_plain = format_attribution_plain(parent_name, parent_email, parent_dt)
@@ -2333,7 +2354,7 @@ def _update_rebuild_reasons(
     *,
     attachments: Optional[List[Any]],
     body_format: str,
-    quote_original: bool,
+    quote_original: Optional[bool],
     priority: Optional[str],
     from_name: Optional[str],
     from_email: Optional[str],
@@ -2345,7 +2366,7 @@ def _update_rebuild_reasons(
     candidates = (
         ("attachments", attachments is not None),
         ("body_format", body_format != "plain"),
-        ("quote_original", bool(quote_original)),
+        ("quote_original", quote_original is not None),
         ("priority", priority is not None),
         ("from_name", from_name is not None),
         ("from_email", from_email is not None),
