@@ -18,7 +18,7 @@ from typing import Annotated, Callable, Optional, List, Dict, Literal, Any, Unio
 from urllib.parse import unquote, urlparse, urlunsplit
 
 from email.message import EmailMessage
-from email.policy import SMTP
+from email.policy import EmailPolicy
 from email.utils import formataddr, parseaddr
 
 import httpx
@@ -124,6 +124,57 @@ from gmail.gmail_helpers import (
 from gmail.gmail_web_mime import TextDirection, format_address_list
 
 logger = logging.getLogger(__name__)
+
+
+_RFC5322_MAX_LINE = 998
+
+
+class _OutgoingMailPolicy(EmailPolicy):
+    """SMTP's policy, except that In-Reply-To and References stay plain.
+
+    The stock folder treats both as unstructured text, so a Message-ID that
+    cannot fit a 78-character line (Outlook's run to about 82) is written as an
+    RFC 2047 encoded word, and Gmail then cannot match the reply to its thread.
+    These two headers are folded between IDs only, so an ID never splits or
+    gets encoded; a lone ID may exceed 78 characters, within RFC 5322's 998.
+    Everything else, bodies and attachments included, keeps the SMTP limits.
+    """
+
+    _MESSAGE_ID_HEADERS = frozenset({"in-reply-to", "references"})
+
+    def _fold_message_ids(self, name: str, value: str) -> Optional[str]:
+        ids = str(value).split()
+        if name.lower() not in self._MESSAGE_ID_HEADERS or not ids:
+            return None
+        if not all(token.isascii() for token in ids):
+            return None
+        # An ID too long for even a line of its own cannot be kept plain.
+        if any(len(token) + 1 > _RFC5322_MAX_LINE for token in ids):
+            return None
+        lines = [f"{name}:"]
+        for token in ids:
+            line = f"{lines[-1]} {token}"
+            # The first ID may share the name's line up to the hard limit.
+            if len(line) <= self.max_line_length or (
+                lines[-1] == f"{name}:" and len(line) <= _RFC5322_MAX_LINE
+            ):
+                lines[-1] = line
+            else:
+                lines.append(f" {token}")
+        return self.linesep.join(lines) + self.linesep
+
+    def fold(self, name, value):
+        folded = self._fold_message_ids(name, value)
+        return super().fold(name, value) if folded is None else folded
+
+    def fold_binary(self, name, value):
+        folded = self._fold_message_ids(name, value)
+        if folded is None:
+            return super().fold_binary(name, value)
+        return folded.encode("ascii")
+
+
+OUTGOING_MAIL_POLICY = _OutgoingMailPolicy(linesep="\r\n")
 
 GMAIL_BATCH_SIZE = 25
 # Smaller chunks for search-result header fetches: the batch endpoint executes
@@ -1295,7 +1346,7 @@ def _prepare_gmail_message(
 
     attached_count = 0
     attachment_errors: List[str] = []
-    message = EmailMessage(policy=SMTP)
+    message = EmailMessage(policy=OUTGOING_MAIL_POLICY)
 
     message["Subject"] = (
         _reply_subject(subject, in_reply_to) if prefix_reply_subject else subject
@@ -1480,7 +1531,9 @@ def _prepare_gmail_message(
             continue
 
     # Encode message
-    raw_message = base64.urlsafe_b64encode(message.as_bytes(policy=SMTP)).decode()
+    raw_message = base64.urlsafe_b64encode(
+        message.as_bytes(policy=OUTGOING_MAIL_POLICY)
+    ).decode()
 
     return raw_message, thread_id, attached_count, attachment_errors
 
